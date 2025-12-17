@@ -485,8 +485,10 @@ def register():
             os.path.dirname(os.path.realpath(__file__)), "DifBuilderLib.so"
         )
     if not os.path.isfile(dllpath):
-        raise Exception(
-            "There was an error loading the necessary dll required for dif export. Please download the plugin from the proper location: https://github.com/RandomityGuy/io_dif/releases"
+        print(
+            "Warning: DifBuilderLib not found - DIF export will be unavailable. "
+            "DIF import will still work. For export support, download from: "
+            "https://github.com/RandomityGuy/io_dif/releases"
         )
 
     bpy.types.Object.dif_props = PointerProperty(type=InteriorSettings)
