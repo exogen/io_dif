@@ -255,6 +255,18 @@ class ImportDIF(bpy.types.Operator, ImportHelper):
         options={"HIDDEN"},
     )
 
+    import_highest_lod_only: BoolProperty(
+        name="Highest LOD Only",
+        description="Import only the highest detail LOD level",
+        default=False,
+    )
+
+    import_lightmaps: BoolProperty(
+        name="Import Lightmaps",
+        description="Import embedded lightmap textures",
+        default=True,
+    )
+
     check_extension = True
 
     def execute(self, context):

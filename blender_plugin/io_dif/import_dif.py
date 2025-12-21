@@ -150,7 +150,7 @@ def create_material(filepath, matname, surface_flags=0, lightmap_info=None):
         surface_flags: DIF surface flags bitmask
         lightmap_info: Optional dict with lightmap info:
             - lightmap_index: Index into the lightmap array
-            - lightmap_images: List of lightmap image names
+            - lightmap_image_objects: List of Blender image objects
     """
     # Store original path and extract basename for material name
     original_path = matname
@@ -185,11 +185,9 @@ def create_material(filepath, matname, surface_flags=0, lightmap_info=None):
         lm_idx = lightmap_info.get("lightmap_index", 0)
         lm_images = lightmap_info.get("lightmap_image_objects", [])
 
-        mat["lightmap_index"] = lm_idx
-
-        # Add the lightmap as a texture connected to the material so it gets embedded in glTF
-        # We use the emissive channel with 0 strength as a way to include the texture
-        # without affecting the visual output. Three.js can then access it.
+        # Add the lightmap as a texture connected to the material.
+        # We use the emissive channel with 0 strength to include the texture
+        # without affecting the visual output.
         if lm_images and lm_idx < len(lm_images) and lm_images[lm_idx]:
             lm_image = lm_images[lm_idx]
 
@@ -208,16 +206,12 @@ def create_material(filepath, matname, surface_flags=0, lightmap_info=None):
             # Connect UV to lightmap texture
             mat.node_tree.links.new(lm_texslot.inputs["Vector"], uv_node.outputs["UV"])
 
-            # Connect lightmap to emission channel for glTF export
-            # The glTF exporter needs export_unused_textures=True to include this
+            # Connect lightmap to emission channel
             principled = mat.node_tree.nodes.get("Principled BSDF")
             if principled:
                 if bpy.app.version >= (4, 0, 0):
                     principled.inputs["Emission Strength"].default_value = 0.0
                 mat.node_tree.links.new(principled.inputs["Emission Color"], lm_texslot.outputs["Color"])
-
-            # Store the lightmap texture name for Three.js to find
-            mat["lightmap_texture"] = lm_image.name
 
     texname = resolve_texture(filepath, basename)
     if texname is not None:
@@ -466,15 +460,6 @@ def create_mesh(filepath, interior: Interior, lightmap_images=None):
     ob.empty_display_type = "SINGLE_ARROW"
     ob.empty_display_size = 0.5
 
-    # Store lightmap metadata on the object for glTF export
-    if lightmap_images:
-        # Store lightmap image names as custom property
-        lightmap_names = [img.name if img else "" for img in lightmap_images]
-        ob["lightmap_images"] = lightmap_names
-
-        # Store lightmap count
-        ob["lightmap_count"] = len(lightmap_images)
-
     return ob
 
 
@@ -491,7 +476,9 @@ def load(
     use_groups_as_vgroups=False,
     use_cycles=True,
     relpath=None,
-    global_matrix=None
+    global_matrix=None,
+    import_highest_lod_only=False,
+    import_lightmaps=True,
 ):
     """
     Called by the user interface or another script.
@@ -513,15 +500,15 @@ def load(
     new_objects = []  # put new objects here
 
     # DIF files contain multiple LOD levels (detail levels)
-    # We only import the first one (highest detail)
-    if dif.interiors:
-        interior = dif.interiors[0]
-        lightmap_images = extract_lightmaps(filepath, interior, 0)
+    for idx, interior in enumerate(dif.interiors):
+        lightmap_images = extract_lightmaps(filepath, interior, idx) if import_lightmaps else None
         new_objects.append(create_mesh(filepath, interior, lightmap_images))
+        if import_highest_lod_only:
+            break
 
     pathedInteriors: list[Object] = []
     for idx, pathedInterior in enumerate(dif.subObjects):
-        lightmap_images = extract_lightmaps(filepath, pathedInterior, 1 + idx)
+        lightmap_images = extract_lightmaps(filepath, pathedInterior, 1 + idx) if import_lightmaps else None
         pathedInteriors.append(create_mesh(filepath, pathedInterior, lightmap_images))
 
     # Create new obj
